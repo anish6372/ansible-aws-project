@@ -1,0 +1,37 @@
+# Checkov skips. Same rule as .trivyignore: every skip needs a reason, and the list should stay short.
+# Most are cost trade-offs for a budget demo that is applied, checked and destroyed.
+# docs/architecture.md and docs/cost.md explain them in more detail.
+framework:
+  - terraform
+skip-check:
+  # Cost: each of these adds a monthly bill that does not fit the demo. Turn them on for real traffic or data.
+  - CKV2_AWS_28   # WAF on the public ALB
+  - CKV_AWS_91    # ALB access logs
+  - CKV_AWS_18    # S3 access logs
+  - CKV_AWS_144   # S3 cross-region replication
+  - CKV_AWS_118   # RDS enhanced monitoring
+  - CKV_AWS_353   # RDS performance insights
+  - CKV_AWS_157   # RDS Multi-AZ (the multi_az variable, default false)
+  - CKV2_AWS_30   # RDS query logging
+  - CKV_AWS_129   # RDS log exports to CloudWatch
+  - CKV_AWS_126   # EC2 detailed monitoring
+  - CKV_AWS_135   # EBS optimised (t3 instances are EBS-optimised by default anyway)
+  # Teardown: deletion protection blocks `terraform destroy`. Both are variables; enable them for real data.
+  - CKV_AWS_150   # ALB deletion protection
+  - CKV_AWS_293   # RDS deletion protection
+  # Encryption: SSE-S3 (AES256) is on. A customer-managed KMS key is about $1/month per key and adds little
+  # for single-owner buckets. CloudWatch alarms cannot publish to an SNS topic using the AWS-managed key.
+  - CKV_AWS_145   # S3 KMS encryption
+  - CKV_AWS_26    # SNS encryption
+  # Small buckets: the state bucket already expires old versions; the artifacts bucket is rewritten each apply.
+  - CKV2_AWS_62   # S3 event notifications
+  - CKV2_AWS_61   # S3 lifecycle on the artifacts bucket
+  # HTTP: no domain, so ACM cannot issue a certificate. With domain_name set, port 80 only redirects to
+  # HTTPS. ALB-to-instance traffic stays inside the VPC.
+  - CKV_AWS_2     # ALB HTTPS listener
+  - CKV_AWS_378   # HTTP target group
+  - CKV_AWS_260   # port 80 open: a public website; the app SG only admits the ALB SG
+  # No NAT gateway (about $32/month), so instances have public IPs. Their SG only admits the ALB; no SSH.
+  - CKV_AWS_88    # EC2 public IP
+  # The module takes the first two AZs; AWS adding an AZ does not change that selection.
+  - CKV_AWS_394   # aws_availability_zones zone pinning

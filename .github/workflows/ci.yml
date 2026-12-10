@@ -68,6 +68,10 @@ jobs:
           python-version: "3.12"
       - run: pip install ansible-core ansible-lint
       - run: ansible-galaxy collection install -r requirements.yml
+      # ansible.cfg points at .vault_pass, which is gitignored. The vault file is not in the repo
+      # either, so a placeholder lets the syntax check run without decrypting anything.
+      - name: Placeholder vault password
+        run: echo "ci-placeholder" > .vault_pass
       - run: ansible-lint
 
   security:
@@ -106,10 +110,9 @@ jobs:
         uses: bridgecrewio/checkov-action@v12
         with:
           directory: terraform
-          framework: terraform
+          config_file: .checkov.yaml # skips and their reasons live in the repo
           quiet: true
           soft_fail: false
-          skip_check: ${{ vars.CHECKOV_SKIP }}
 
       - name: Gitleaks - secrets in git history
         uses: gitleaks/gitleaks-action@v2
