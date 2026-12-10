@@ -46,3 +46,23 @@ test('GET /api/status returns 503 and hides error details on DB failure', async 
     console.error = origError;
   }
 });
+
+test('responses carry security headers', async () => {
+  const pool = { query: async () => ({ rows: [{ time: 'x' }] }) };
+  await withServer(pool, async (base) => {
+    const res = await fetch(`${base}/health`);
+    assert.strictEqual(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.ok(res.headers.get('content-security-policy'));
+    assert.strictEqual(res.headers.get('x-powered-by'), null);
+  });
+});
+
+test('unknown routes return JSON 404 with the full CSP', async () => {
+  const pool = { query: async () => ({ rows: [] }) };
+  await withServer(pool, async (base) => {
+    const res = await fetch(`${base}/nope`);
+    assert.strictEqual(res.status, 404);
+    assert.deepStrictEqual(await res.json(), { status: 'error', error: 'not found' });
+    assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  });
+});

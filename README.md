@@ -97,15 +97,38 @@ The dev environment works the same way from `terraform/envs/dev`, then run
 `ansible-playbook site.yml` once SSH is enabled for your IP (`enable_ssh` and `operator_cidr` in
 `terraform.tfvars`). RDS is the slow part of a prod apply.
 
-## CI
+## CI and security (DevSecOps)
 
-- `ci.yml` runs on every push and PR: app tests and `npm audit`, `terraform fmt` and `validate`, tflint,
-  ansible-lint, Trivy (config and filesystem), Checkov, Gitleaks, and a Docker build with a Trivy image scan.
-- `terraform-plan.yml` runs `terraform plan` on PRs that touch `terraform/`, authenticating to AWS through
-  GitHub OIDC with a read-only role, and posts the plan as a comment. Infracost is optional.
-- CI never applies anything. I apply by hand, which keeps the blast radius and the bill small.
+`ci.yml` runs on every push and PR. Each stage blocks the merge if it fails:
+
+| Stage | Tool | What it checks |
+|---|---|---|
+| Tests | `node --test`, `npm audit` | app behaviour, known-vulnerable dependencies |
+| Lint | `terraform fmt`/`validate`, tflint, ansible-lint | IaC correctness |
+| SAST | Semgrep (JavaScript, Node, Express, secrets rules) | insecure code patterns; results go to the GitHub Security tab |
+| Secrets | Gitleaks, Trivy secret scanner | credentials anywhere in git history |
+| IaC scanning | Trivy config, Checkov | AWS misconfigurations ([.trivyignore](.trivyignore) explains every exception) |
+| Policy as code | Conftest + Rego ([policy/](policy)) | this project's own rules: private and encrypted RDS, IMDSv2, no SSH/Postgres open to the internet, no passwords in Terraform, non-root and pinned Dockerfile. The policies have their own unit tests (`conftest verify`). |
+| Image scanning | Trivy | HIGH/CRITICAL CVEs in the container image |
+| SBOM | Syft (SPDX) | full list of what ships in the image, uploaded as a build artifact |
+| Signing | cosign, keyless | on `main`, the image is pushed to GHCR, signed through GitHub OIDC, and the SBOM is attached as a signed attestation. There is no signing key to leak. |
+| DAST | OWASP ZAP baseline | starts the real container against Postgres and scans it while it runs. Fails on any warning not justified in [.zap/rules.tsv](.zap/rules.tsv). |
+
+`terraform-plan.yml` runs `terraform plan` on PRs that touch `terraform/`. It logs in to AWS through GitHub OIDC
+with a read-only role (no stored AWS keys), and posts the plan as a PR comment. Infracost is optional. CI never
+applies anything. I apply by hand, which keeps the blast radius and the bill small.
 
 For the plan job, set two repository variables from the bootstrap output: `AWS_ROLE_ARN` and `TF_STATE_BUCKET`.
+
+To check who built an image:
+
+```bash
+cosign verify ghcr.io/<owner>/<repo>:<sha>   --certificate-identity-regexp '^https://github.com/<owner>/<repo>/'   --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The first ZAP run found missing security headers, cacheable API responses, and Express's default HTML 404 page
+replacing the Content-Security-Policy with a weaker one. The app now uses `helmet` with a deny-all CSP, sends
+`Cache-Control: no-store`, and returns a JSON 404. Tests cover all three.
 
 ## Things I ran into
 

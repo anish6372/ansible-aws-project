@@ -1,0 +1,4 @@
+# ZAP baseline rule overrides: <rule id>	<IGNORE|WARN|FAIL>	<reason>
+# Keep every entry justified. Empty means ZAP defaults: warnings are reported, FAIL-level alerts break the build.
+90005	IGNORE	(Sec-Fetch-Dest missing) describes request headers sent by the scanner, not app responses
+10049	IGNORE	(Non-Storable Content) is the intended result of Cache-Control: no-store on API responses
