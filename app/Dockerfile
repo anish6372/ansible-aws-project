@@ -1,9 +1,9 @@
-FROM node:22-alpine AS deps
+FROM node:25-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-FROM node:22-alpine
+FROM node:25-alpine
 ENV NODE_ENV=production HOST=0.0.0.0
 # npm is only needed to build. Removing it drops its bundled dependencies (tar, cross-spawn, ...),
 # which were every HIGH/CRITICAL CVE Trivy found in the image.
