@@ -4,4 +4,3 @@ exclude_paths:
   - terraform/
   - app/node_modules/
   - deploy/
-  
